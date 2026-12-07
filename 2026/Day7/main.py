@@ -1,3 +1,7 @@
+from fractions import Fraction
+from pathlib import Path
+
+
 #part 1 - with recursion
 def getPointCoords(point, point_to_instructions: dict):
     instruction = point_to_instructions.get(point)
@@ -20,11 +24,9 @@ def getPointCoords(point, point_to_instructions: dict):
     raise ValueError(f'incorrect instruction statement in map: {point_to_instructions}')
 
 
-with open('example_input.txt', 'r', encoding='utf-8') as file:
-    input = file.read().splitlines()
+def parseInstructions_part1(lines):
     point_to_instructions = {}
-
-    for line in input:
+    for line in lines:
         line = line.split(' ')
         if 'at' in line[1:]:
             point_to_instructions[line[0]] = ['=', int(line[3].split(',')[0]), int(line[3].split(',')[1])]
@@ -32,193 +34,101 @@ with open('example_input.txt', 'r', encoding='utf-8') as file:
             point_to_instructions[line[0]] = ['+', int(line[2].split(',')[0]), int(line[2].split(',')[1]), line[4]]
         if 'between' in line[1:]:
             point_to_instructions[line[0]] = ['/', line[3], line[5]]
-
-    #print(point_to_instructions)
-    #print(getPointCoords('X', point_to_instructions))
-
-#part 2 - recursive
-def getPointCoords_part2(point, point_to_instructions: dict, point_alias: dict, points_used: set = set()):
-    all_instructions = []
-    alias_set = point_alias.get(point) if point_alias.get(point) is not None else [point]
-    point_key = frozenset(alias_set)
-    for point_to_get_instruction in alias_set:
-        #print(f'for point: {point_to_get_instruction}, we get: {point_to_instructions.get(point_to_get_instruction)}, and our alias_set is: {alias_set}')
-        instruction_to_extend_with = point_to_instructions.get(point_to_get_instruction)
-        instruction_to_extend_with = [] if instruction_to_extend_with is None else instruction_to_extend_with
-        all_instructions.extend(instruction_to_extend_with)
+    return point_to_instructions
 
 
-    for instruction in all_instructions: #should iterate all isntructions -- point alias
-        if instruction[0] == '=':
-            for point_to_set in alias_set:
-                point_to_instructions[point_to_set] = [instruction]
-            return instruction[1:]
-        
-        
-        if point_key in points_used:
-            return None
-        #print(f'new batch with: {instructions_used}')
+# Part 2 - exact equations, without recursion.
+def parseEquations(lines):
+    """Store each instruction as point coefficients and an (x, y) constant."""
+    equations = []
+    for line in lines:
+        words = line.split()
+        if not words:
+            continue
 
-        print(f"calculating: {instruction}")
-
-        points_used.add(point_key)
-        if instruction[0] == '=':
-            points_used.remove(point_key)
-            for point_to_set in alias_set:
-                point_to_instructions[point_to_set] = [instruction]
-            return instruction[1:]
-        
-        if instruction[0] == '+':
-            base_cord = getPointCoords_part2(instruction[3], point_to_instructions, point_alias, points_used)
-            if base_cord is None:
-                points_used.remove(point_key)
-                continue
-            new_coord = [base_cord[0] + instruction[1], base_cord[1] + instruction[2]]
-            new_instruction = ['=', new_coord[0], new_coord[1]]
-            for point_to_set in alias_set:
-                point_to_instructions[point_to_set] = [new_instruction]
-
-            points_used.remove(point_key)
-            return new_coord
-
-        if instruction[0] == '/':
-                point1 = getPointCoords_part2(instruction[1], point_to_instructions, point_alias, points_used)
-                if point1 is None:
-                    points_used.remove(point_key)
-                    continue
-                point2 = getPointCoords_part2(instruction[2], point_to_instructions, point_alias, points_used)
-                if point2 is None:
-                    points_used.remove(point_key)
-                    continue
-                new_coord = [(point1[0] + point2[0])//2, (point1[1] + point2[1]) // 2]
-                new_instruction = ['=', new_coord[0], new_coord[1]]
-                for point_to_set in alias_set:
-                    point_to_instructions[point_to_set] = [new_instruction]
-                points_used.remove(point_key)
-                return new_coord
-
-        if instruction[0] == '*':
-            point1 = getPointCoords_part2(instruction[1], point_to_instructions, point_alias, points_used)
-            if point1 is None:
-                points_used.remove(point_key)
-                continue
-            point2 = getPointCoords_part2(instruction[2], point_to_instructions, point_alias, points_used)
-            if point2 is None:
-                points_used.remove(point_key)
-                continue
-            new_coord = [(point2[0]*2  - point1[0]), (point2[1]*2 - point1[1])]
-            new_instruction = ['=', new_coord[0], new_coord[1]]
-            for point_to_set in alias_set:
-                point_to_instructions[point_to_set] = [new_instruction]
-            points_used.remove(point_key)
-            return new_coord
-
-
-
-
-
-
-        instructions_used.remove(str(instruction))
-    return None
-
-
-def addToAlias(point_alias: dict, added_point, added_to_point):
-    #print(f'adding point: {added_point} to {added_to_point}\n')
-    #print(f'set of added point: {point_alias[added_point]}\nset of added to point: {point_alias[added_to_point]}')
-    added_point_set = point_alias.get(added_point)
-    existing_set = point_alias.setdefault(added_to_point, set([added_to_point]))
-    if added_point_set is None:
-        existing_set.add(added_point)
-        point_alias[added_point] = existing_set
-        #print(f'set of added point: {point_alias[added_point]}\nset of added to point: {point_alias[added_to_point]}')
-        return
-    if added_point_set is not existing_set:
-        union_set: set
-        set_to_add: set
-        if len(added_point_set) > len(existing_set):
-            union_set = added_point_set
-            set_to_add = existing_set
+        if words[2] == 'at':
+            # A is at x,y -> A = (x,y)
+            terms = [(words[0], 1)]
+            coordinates = tuple(Fraction(value) for value in words[3].split(','))
+        elif words[2] == 'between':
+            # M is between A and B -> 2*M - A - B = (0,0)
+            terms = [(words[0], 2), (words[3], -1), (words[5], -1)]
+            coordinates = (Fraction(0), Fraction(0))
+        elif len(words) == 5 and words[3] == 'from':
+            # A is dx,dy from B -> A - B = (dx,dy)
+            terms = [(words[0], 1), (words[4], -1)]
+            coordinates = tuple(Fraction(value) for value in words[2].split(','))
         else:
-            union_set = existing_set
-            set_to_add = added_point_set
+            raise ValueError(f'Unknown instruction: {line}')
 
-        union_set.update(set_to_add)
-
-
-        for point in set_to_add:
-            point_alias[point] = union_set
-        #print(f'set of added point: {point_alias[added_point]}\nset of added to point: {point_alias[added_to_point]}')
-        return
-
-    
+        coefficients = {}
+        for point, coefficient in terms:
+            coefficients[point] = coefficients.get(point, Fraction(0)) + coefficient
+        coefficients = {point: value for point, value in coefficients.items() if value}
+        equations.append((coefficients, coordinates))
+    return equations
 
 
+def buildEquationBasis(equations):
+    """Gaussian elimination: give each remaining equation a different leading point."""
+    basis = {}
+    for coefficients, coordinates in equations:
+        coefficients = coefficients.copy()
+        coordinates = list(coordinates)
+        while coefficients:
+            # A consistent point order makes later substitutions non-recursive.
+            leading_point = min(coefficients)
+            factor = coefficients[leading_point]
+            if leading_point not in basis:
+                # Normalize, for example 2*A + B = C into A + B/2 = C/2.
+                coefficients = {point: value / factor for point, value in coefficients.items()}
+                coordinates = [value / factor for value in coordinates]
+                basis[leading_point] = (coefficients, coordinates)
+                break
+
+            known_coefficients, known_coordinates = basis[leading_point]
+            # Subtract a multiple of the existing equation to eliminate this point.
+            for point, value in known_coefficients.items():
+                coefficients[point] = coefficients.get(point, Fraction(0)) - factor * value
+                if coefficients[point] == 0:
+                    del coefficients[point]
+            coordinates = [coordinates[axis] - factor * known_coordinates[axis] for axis in range(2)]
+
+        if not coefficients and any(coordinates):
+            raise ValueError('The location instructions contradict each other')
+    return basis
 
 
-with open('input.txt', 'r', encoding='utf-8') as file:
-    input = file.read().splitlines()
-    point_to_instructions = {}
-    instruction_to_point = {}
-    point_alias = {}
+def getPointCoords_part2(point, lines):
+    """Return exact coordinates, or None if the instructions do not determine this point."""
+    basis = buildEquationBasis(parseEquations(lines))
 
-    for line in input:
-        line = line.split(' ')
-        if 'at' in line[1:]:
-            instruction = ['=', int(line[3].split(',')[0]), int(line[3].split(',')[1])]
-            duplicate = instruction_to_point.get(str(instruction))
-            if duplicate is None:
-                instruction_to_point[str(instruction)] = line[0]
-                point_to_instructions.setdefault(line[0], []).append(instruction)
-            else:
-                #print(f'we got point: {line[0]} with instruction: {instruction}, and adding it to alias because point: {duplicate} already had that instruction')
-                addToAlias(point_alias, line[0], duplicate)
-        if 'from' in line[1:]:
-            instruction = ['+', int(line[2].split(',')[0]), int(line[2].split(',')[1]), line[4]]
-            duplicate = instruction_to_point.get(str(instruction))
-            if duplicate is None:
-                instruction_to_point[str(instruction)] = line[0]
-                point_to_instructions.setdefault(line[0], []).append(instruction)
-            else:
-                #print(f'we got point: {line[0]} with instruction: {instruction}, and adding it to alias because point: {duplicate} already had that instruction')
-                addToAlias(point_alias, line[0], duplicate)
+    # Keep an expression for the requested point: unknown terms plus a constant.
+    # Substitute equations until only genuinely free variables remain.
+    remaining = {point: Fraction(1)}
+    coordinates = [Fraction(0), Fraction(0)]
+    for leading_point in sorted(basis):
+        factor = remaining.pop(leading_point, Fraction(0))
+        if not factor:
+            continue
+        coefficients, constant = basis[leading_point]
+        coordinates = [coordinates[axis] + factor * constant[axis] for axis in range(2)]
+        for dependency, value in coefficients.items():
+            if dependency == leading_point:
+                continue
+            remaining[dependency] = remaining.get(dependency, Fraction(0)) - factor * value
+            if remaining[dependency] == 0:
+                del remaining[dependency]
 
-            instruction_backwards = ['+', int(line[2].split(',')[0])*-1, int(line[2].split(',')[1])*-1, line[0]]
-            duplicate_backwards = instruction_to_point.get(str(instruction_backwards))
-            if duplicate_backwards is None:
-                instruction_to_point[str(instruction_backwards)] = line[4]
-                point_to_instructions.setdefault(line[4], []).append(instruction_backwards)
-            else:
-                #print(f'we got point: {line[0]} with instruction: {instruction}, and adding it to alias because point: {duplicate} already had that instruction')
-                addToAlias(point_alias, line[4], duplicate_backwards)
-        if 'between' in line[1:]:
-            points = [line[3], line[5]]
-            points.sort()
-            instruction = ['/', points[0], points[1]]
-            duplicate = instruction_to_point.get(str(instruction))
-            if duplicate is None:
-                instruction_to_point[str(instruction)] = line[0]
-                point_to_instructions.setdefault(line[0], []).append(instruction)
-            else:
-                addToAlias(point_alias, line[0], duplicate)
+    if remaining:
+        return None
+    return [int(value) if value.denominator == 1 else value for value in coordinates]
 
-            instruction2 = ['*', line[3], line[0]]
-            duplicate2 = instruction_to_point.get(str(instruction2))
-            if duplicate2 is None:
-                instruction_to_point[str(instruction2)] = line[5]
-                point_to_instructions.setdefault(line[5], []).append(instruction2)
-            else:
-                addToAlias(point_alias, line[5], duplicate2)
 
-            instruction3 = ['*', line[5], line[0]]
-            duplicate3 = instruction_to_point.get(str(instruction3))
-            if duplicate3 is None:
-                instruction_to_point[str(instruction3)] = line[3]
-                point_to_instructions.setdefault(line[3], []).append(instruction3)
-            else:
-                addToAlias(point_alias, line[3], duplicate3)
-
-    #print(point_to_instructions)
-    #print(instruction_to_point)
-    #print(point_alias)
-    print(getPointCoords_part2('X', point_to_instructions, point_alias))
+if __name__ == '__main__':
+    input_path = Path(__file__).with_name('input.txt')
+    coordinates = getPointCoords_part2('X', input_path.read_text(encoding='utf-8').splitlines())
+    if coordinates is None:
+        raise ValueError('The location instructions do not determine X')
+    print(f'{coordinates[0]},{coordinates[1]}')
 

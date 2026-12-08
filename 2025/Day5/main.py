@@ -1,3 +1,5 @@
+#note to self: redo this one day - i can learn from this
+
 from bisect import bisect_right
 
 #part 1
